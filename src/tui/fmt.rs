@@ -58,6 +58,28 @@ pub fn truncate(s: &str, width: usize) -> String {
     out
 }
 
+/// Truncates to `width` columns from the left, keeping the tail and adding a
+/// leading `…` when shortened (for paths, where the file name matters most).
+pub fn truncate_left(s: &str, width: usize) -> String {
+    if s.width() <= width {
+        return s.to_string();
+    }
+    if width == 0 {
+        return String::new();
+    }
+    let mut tail = Vec::new();
+    let mut w = 0;
+    for c in s.chars().rev() {
+        let cw = c.width().unwrap_or(0);
+        if w + cw + 1 > width {
+            break;
+        }
+        tail.push(c);
+        w += cw;
+    }
+    std::iter::once('…').chain(tail.into_iter().rev()).collect()
+}
+
 /// Session time from unix milliseconds; see [`stamp`].
 pub fn when(ms: Option<i64>, now: DateTime<Local>) -> String {
     match ms.and_then(|ms| Local.timestamp_millis_opt(ms).single()) {

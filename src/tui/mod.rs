@@ -218,9 +218,11 @@ impl App {
 
 /// Title bar: bold left text, dim right text, rule underneath when 2 rows tall.
 pub(crate) fn header(f: &mut Frame<'_>, area: Rect, left: &str, right: &str) {
-    let [top, rule] = Layout::vertical([
+    // The rule sits on the last row; rows in between are left to the caller.
+    let [top, _, rule] = Layout::vertical([
         Constraint::Length(1),
-        Constraint::Length(area.height.saturating_sub(1)),
+        Constraint::Min(0),
+        Constraint::Length(u16::from(area.height > 1)),
     ])
     .areas(area);
     let right_w = u16::try_from(unicode_width::UnicodeWidthStr::width(right))

@@ -27,6 +27,14 @@ fn truncates_by_display_width() {
 }
 
 #[test]
+fn truncate_left_keeps_the_tail() {
+    assert_eq!(truncate_left("/a/b.jsonl", 10), "/a/b.jsonl");
+    assert_eq!(truncate_left("/home/x/proj/s-1.jsonl", 11), "…/s-1.jsonl");
+    assert_eq!(truncate_left("日本語テキスト", 5), "…スト");
+    assert_eq!(truncate_left("abc", 0), "");
+}
+
+#[test]
 fn formats_relative_dates() {
     let now = Local.with_ymd_and_hms(2026, 11, 24, 18, 0, 0).unwrap();
     let ms = |y, m, d, h| {

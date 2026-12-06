@@ -93,6 +93,7 @@ Full-text terms are ANDed and prefix-matched; `"quoted words"` match as a phrase
 | `e` | open the whole session as Markdown in `$PAGER` |
 | `s` | pick a subagent transcript |
 | `y` | copy the resume command |
+| `Y` | copy the path of the session file on this machine (shown under the title) |
 | `q`, `Esc` | back |
 
 Copying uses OSC 52, which most modern terminals (and tmux with
