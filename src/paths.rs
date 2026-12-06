@@ -117,6 +117,15 @@ pub fn project_label(cwd: Option<&str>, project_dir: &str, home: Option<&Path>) 
     }
 }
 
+/// A file path for display, with `home` shortened to `~`.
+pub fn display_path(path: &Path, home: Option<&Path>) -> String {
+    match home.and_then(|h| path.strip_prefix(h).ok()) {
+        Some(rel) if rel.as_os_str().is_empty() => "~".to_string(),
+        Some(rel) => format!("~{}{}", std::path::MAIN_SEPARATOR, rel.display()),
+        None => path.display().to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -134,6 +143,22 @@ mod tests {
             project_label(None, "-home-alice-www", Some(home)),
             "home-alice-www"
         );
+    }
+
+    #[test]
+    fn display_path_shortens_home_to_tilde() {
+        let home = Path::new("/home/alice");
+        let file = Path::new("/home/alice/work/-proj/s-1.jsonl");
+        let sep = std::path::MAIN_SEPARATOR;
+        assert_eq!(
+            display_path(file, Some(home)),
+            format!("~{sep}work/-proj/s-1.jsonl")
+        );
+        assert_eq!(
+            display_path(Path::new("/srv/s.jsonl"), Some(home)),
+            "/srv/s.jsonl"
+        );
+        assert_eq!(display_path(file, None), "/home/alice/work/-proj/s-1.jsonl");
     }
 
     #[test]

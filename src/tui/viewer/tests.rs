@@ -93,6 +93,29 @@ fn draws_header_dialog_banner_and_footer() {
 }
 
 #[test]
+fn header_shows_local_session_file_and_y_copies_it() {
+    let (d, mut v, mut t) = setup();
+    let s = screen(&mut v, &mut t);
+    let row = s.lines().nth(1).unwrap();
+    assert!(row.starts_with("file "), "second header row: {row:?}");
+    assert!(row.contains("s-1.jsonl"));
+    assert!(row.contains("Y copy path"));
+    assert!(s.lines().nth(2).unwrap().starts_with("───"));
+    let full = d.path().join("s-1.jsonl").display().to_string();
+    assert_eq!(v.on_key(key(KeyCode::Char('Y'))), Action::Copy(full));
+}
+
+#[test]
+fn long_file_path_is_cut_from_the_left() {
+    let (_d, mut v, _) = setup();
+    let mut narrow = Terminal::new(TestBackend::new(24, 20)).unwrap();
+    let s = screen(&mut v, &mut narrow);
+    let row = s.lines().nth(1).unwrap();
+    assert!(row.starts_with("file …"), "row: {row:?}");
+    assert!(row.trim_end().ends_with("s-1.jsonl"), "row: {row:?}");
+}
+
+#[test]
 fn enter_on_tool_expands_output() {
     let (_d, mut v, mut t) = setup();
     screen(&mut v, &mut t);
@@ -206,6 +229,7 @@ fn subagent_viewer_includes_sidechain_and_cannot_resume() {
     .unwrap();
     let s = screen(&mut v, &mut t);
     assert!(s.contains("Explore the retry code"));
+    assert!(s.lines().nth(1).unwrap().contains("agent-a.jsonl"));
     assert!(matches!(
         v.on_key(key(KeyCode::Char('y'))),
         Action::Status(_)

@@ -1,7 +1,7 @@
 //! Session viewer screen: scrollable dialog with folds, jumps and search.
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use ratatui::Frame;
@@ -11,12 +11,13 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Clear, List, ListItem, ListState, Paragraph};
 
-use super::fmt::{highlight, resume_command, truncate};
+use super::fmt::{highlight, resume_command, truncate, truncate_left};
 use super::lines::{Fold, Kind, RLine, RenderOpts, render};
 use super::{Action, footer, header};
 use crate::model::Transcript;
 use crate::parse::{ParseOptions, one_line, parse_file};
-use crate::paths::jsonl_files;
+use crate::paths::{display_path, jsonl_files};
+use crate::sanitize::sanitize_inline;
 
 #[derive(Debug, Clone, Copy)]
 enum Anchor {
@@ -26,11 +27,15 @@ enum Anchor {
 
 const TIMELINE_WIDTH: u16 = 3;
 const MIN_WIDTH_FOR_TIMELINE: u16 = 60;
+const FILE_LABEL: &str = "file ";
+const FILE_HINT: &str = "Y copy path";
 
 pub struct Viewer {
     title: String,
     project: String,
     resume: Option<String>,
+    /// The transcript file on this machine, absolute when it can be resolved.
+    file: PathBuf,
     subagents: Vec<PathBuf>,
     transcript: Transcript,
     expanded: HashSet<Fold>,
@@ -85,10 +90,12 @@ impl Viewer {
             jsonl_files(&path.with_extension("").join("subagents"))
         };
         let title = meta.title.clone().unwrap_or_else(|| "(untitled)".into());
+        let file = std::path::absolute(&path).unwrap_or(path);
         Ok(Self {
             title,
             project,
             resume,
+            file,
             subagents,
             transcript,
             expanded: HashSet::new(),
@@ -223,6 +230,7 @@ impl Viewer {
                     None => Action::Status("subagent transcripts cannot be resumed".into()),
                 };
             }
+            KeyCode::Char('Y') => return Action::Copy(self.file.display().to_string()),
             KeyCode::Char('e') => return Action::Pager,
             KeyCode::Char('s') => return self.open_picker(),
             _ => {}
@@ -405,7 +413,7 @@ impl Viewer {
 
     pub fn draw(&mut self, f: &mut Frame<'_>, area: Rect) {
         let [head, body, foot] = Layout::vertical([
-            Constraint::Length(2),
+            Constraint::Length(3),
             Constraint::Min(1),
             Constraint::Length(2),
         ])
@@ -442,6 +450,7 @@ impl Viewer {
             &format!("{} · {}", self.project, self.title),
             &format!("{}{compactions}{agents}", plural(m.messages, "msg")),
         );
+        draw_file_row(f, head, &self.file);
 
         self.draw_text(f, text_area);
         if show_timeline {
@@ -517,7 +526,7 @@ impl Viewer {
                 let at = s.matches.iter().position(|&m| m == self.cursor).map_or("-".into(), |i| (i + 1).to_string());
                 format!("/{}  match {at}/{} · n next · N prev · Esc close", s.query, s.matches.len())
             }
-            None => "j/k scroll  ]/[ prompt  }/{ compaction  Enter fold  t tools  T thinking  / search  e pager  s agents  y resume  q back".into(),
+            None => "j/k scroll  ]/[ prompt  }/{ compaction  Enter fold  t tools  T thinking  / search  e pager  s agents  y resume  Y path  q back".into(),
         };
         footer(f, area, &keys, &pos);
     }
@@ -554,6 +563,38 @@ impl Viewer {
 
 fn signed(n: usize) -> isize {
     isize::try_from(n).unwrap_or(isize::MAX)
+}
+
+/// Second header row: the session file on this machine, cut from the left so
+/// the file name stays visible, with the copy hint on the right when it fits.
+fn draw_file_row(f: &mut Frame<'_>, head: Rect, file: &Path) {
+    if head.height < 3 {
+        return;
+    }
+    let row = Rect {
+        y: head.y + 1,
+        height: 1,
+        ..head
+    };
+    let dim = Style::new().add_modifier(Modifier::DIM);
+    let width = usize::from(row.width);
+    let shown = sanitize_inline(&display_path(file, dirs::home_dir().as_deref()));
+    let hint_w = FILE_HINT.len() + 2;
+    let with_hint = width >= FILE_LABEL.len() + hint_w + 20;
+    let path_w = width
+        .saturating_sub(FILE_LABEL.len())
+        .saturating_sub(if with_hint { hint_w } else { 0 });
+    let left = Line::from(vec![
+        Span::styled(FILE_LABEL, dim),
+        Span::styled(truncate_left(&shown, path_w), dim),
+    ]);
+    f.render_widget(Paragraph::new(left), row);
+    if with_hint {
+        f.render_widget(
+            Paragraph::new(Line::from(Span::styled(FILE_HINT, dim)).right_aligned()),
+            row,
+        );
+    }
 }
 
 /// "1 compaction", "3 compactions".
